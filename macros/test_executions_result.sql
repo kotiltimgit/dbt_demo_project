@@ -3,34 +3,35 @@
     {%- set relation_exists = adapter.get_relation(database=database, schema=schema, identifier=table_identifier) -%}
     {%- set relation = database ~ '.' ~ schema ~ '.' ~ table_identifier -%}
     
-    {% if not relation_exists %}
-        {{ log("Target Table Not Exist, So Executing 'CREATE TABLE SQL'", info=True) }}
-        {% call statement('test_executions_create_table') %}
-            create table {{ relation }} (
-                TEST_EXECUTION_ID VARCHAR(2000) NOT NULL DEFAULT UUID_STRING(),
-                COMMAND_INVOCATION_ID VARCHAR(2000),
-                NODE_ID VARCHAR(2000),
-                RUN_STARTED_AT TIMESTAMP_NTZ,
-                THREAD_ID VARCHAR(2000),
-                STATUS VARCHAR,
-                COMPILED_CODE VARCHAR,
-                COMPILE_STARTED_AT TIMESTAMP_NTZ,
-                QUERY_COMPLETED_AT TIMESTAMP_NTZ,
-                TOTAL_NODE_RUNTIME FLOAT,
-                FAILURES INT,
-                FAILURE_RECORDS VARIANT,
-                MESSAGE VARCHAR
-            )
-            ;
-        {% endcall %}
-        {{ log("Target Table '" ~ relation ~ "' Created Successfully", info=True) }}
-    
-    {% else %}
-        {{ log("Target Table '" ~ relation ~ "' Exist", info=True) }}
-    {% endif %}
-    
     {% if test_executions_object != [] %}
         {{ log("There are '" ~ test_executions_object | length ~ "' Test Executions Identified in this Invocation", info=True) }}
+
+        {% if not relation_exists %}
+            {{ log("Target Table Not Exist, So Executing 'CREATE TABLE SQL'", info=True) }}
+            {% call statement('test_executions_create_table') %}
+                create table {{ relation }} (
+                    TEST_EXECUTION_ID VARCHAR(2000) NOT NULL DEFAULT UUID_STRING(),
+                    COMMAND_INVOCATION_ID VARCHAR(2000),
+                    NODE_ID VARCHAR(2000),
+                    RUN_STARTED_AT TIMESTAMP_NTZ,
+                    THREAD_ID VARCHAR(2000),
+                    STATUS VARCHAR,
+                    COMPILED_CODE VARCHAR,
+                    COMPILE_STARTED_AT TIMESTAMP_NTZ,
+                    QUERY_COMPLETED_AT TIMESTAMP_NTZ,
+                    TOTAL_NODE_RUNTIME FLOAT,
+                    FAILURES INT,
+                    FAILURE_RECORDS VARIANT,
+                    MESSAGE VARCHAR
+                )
+                ;
+            {% endcall %}
+            {{ log("Target Table '" ~ relation ~ "' Created Successfully", info=True) }}
+        
+        {% else %}
+            {{ log("Target Table '" ~ relation ~ "' Exist", info=True) }}
+        {% endif %}
+    
         {%- set columns_content_sql = get_columns_content_sql(test_executions_object) -%}
 
         {% call statement('insert_into_test_executions_table') %}
@@ -115,5 +116,46 @@
     {% endset %}
 
     {{ select_sql }}
+
+{% endmacro %}
+
+{% macro safe_tojson(obj) %}
+    {# Recursively convert problematic datatypes to safe JSON-friendly values #}
+    {% if obj is none %}
+        {{ return(null) }}
+
+    {% elif obj is string %}
+        {{ return(obj | tojson) }}
+
+    {% elif obj is number %}
+        {{ return(obj | tojson) }}
+
+    {% elif obj is boolean %}
+        {{ return(obj | tojson) }}
+
+    {% elif obj.__class__.__name__ in ['date', 'datetime', 'time'] %}
+        {{ return(obj | string | tojson) }}   {# convert to string first #}
+
+    {% elif obj.__class__.__name__ == 'Decimal' %}
+        {{ return(obj | string | tojson) }}   {# safe string version of Decimal #}
+
+    {% elif obj is mapping %}
+        {
+        {% for key, value in obj.items() %}
+            "{{ return(key) }}": {{ return(safe_tojson(value)) }}{% if not loop.last %}, {% endif %}
+        {% endfor %}
+        }
+
+    {% elif obj is sequence and obj is not string %}
+        [
+        {% for item in obj %}
+            {{ return(safe_tojson(item)) }}{% if not loop.last %}, {% endif %}
+        {% endfor %}
+        ]
+
+    {% else %}
+        {{ return(obj | string | tojson) }}   {# fallback: stringify any unknown type #}
+
+    {% endif %}
 
 {% endmacro %}

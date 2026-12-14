@@ -47,34 +47,26 @@ models:
       - name: id
         data_tests:
           - unique
-    config:
-      transformation:
-        source_columns:
-          - name: <col_name_1>
-            alias: <alias_name>
-            transform_logic:
-              group_by: true | false
-              order_by: true | false
-              join_logic: true | false
-          - name: <col_name_2>
-            alias: <alias_name>
-            transform_logic:
-              group_by: true | false
-              order_by: true | false
-              join_logic: true | false
-        target_columns:
-          - name: <col_name_1>
-            alias: <alias_name>
-            transform_logic:
-              group_by: true | false
-              order_by: true | false
-              join_logic: true | false
-          - name: <col_name_2>
-            alias: <alias_name>
-            transform_logic:
-              group_by: true | false
-              order_by: true | false
-              join_logic: true | false
-        join_condition: <join_name>
-        group_by: enable | disable
-        order_by: enable | disable
+
+sources:
+  - name: SRC_ODS_COMMON
+    database: DEV
+    schema: ODS_COMMON
+    tables:
+      - name: COMPANY
+        tests: 
+          - stalecheck_via_timetravel:
+              timestamp_column: RECORD_ACTIVE_BEGIN_TS
+              hours_back: 24
+              strictly_greater: true
+              min_increment_seconds: 1
+              require_past: false
+ 
+      - name: CUSTOMER
+        tests:
+            - stalecheck_via_timetravel:
+                timestamp_column: RECORD_ACTIVE_BEGIN_TS
+                hours_back: 24
+                strictly_greater: true
+                min_increment_seconds: 1
+                require_past: false
